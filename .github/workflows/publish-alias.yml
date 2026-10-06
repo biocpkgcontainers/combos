@@ -1,0 +1,94 @@
+name: publish-alias
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "aliases/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-alias
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: combos
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/biocpkgcontainers
+          ref: devel
+          path: builder
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Validate specs and aliases
+        run: python3 builder/scripts/combos.py validate --root combos
+
+      - name: Find added and modified aliases
+        id: changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 builder/scripts/combos.py changed-aliases --root combos \
+            --before "$BEFORE" --after "$AFTER" > "$RUNNER_TEMP/aliases.txt"
+          cat "$RUNNER_TEMP/aliases.txt"
+          echo "count=$(wc -l < "$RUNNER_TEMP/aliases.txt" | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Create a token for the builder repository
+        if: steps.changed.outputs.count != '0'
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BPC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BPC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: biocpkgcontainers
+          permission-actions: write
+
+      - name: Publish aliases
+        if: steps.changed.outputs.count != '0'
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          url="https://api.github.com/repos/$OWNER/biocpkgcontainers/actions/workflows/alias.yml/dispatches"
+          while IFS= read -r alias; do
+            if [[ ! "$alias" =~ ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$ ]]; then
+              echo "::error::invalid alias name"
+              exit 1
+            fi
+            id=$(jq -r '.combo' "combos/aliases/$alias.json")
+            if [[ ! "$id" =~ ^[0-9a-f]{16}$ ]]; then
+              echo "::error::aliases/$alias.json does not name a combo id"
+              exit 1
+            fi
+            body=$(jq -cn --arg alias "$alias" --arg id "$id" \
+              '{ref: "devel", inputs: {alias: $alias, id: $id}}')
+            if ! response=$(curl --fail-with-body --silent --show-error --retry 3 \
+              -X POST "$url" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "X-GitHub-Api-Version: 2026-03-10" \
+              -H "User-Agent: biocpkgcontainers" \
+              --data "$body"); then
+              echo "::error::dispatch of alias.yml for $alias failed: $response"
+              exit 1
+            fi
+            run_url=$(jq -r '.html_url // empty' <<< "$response")
+            echo "$alias -> $id ${run_url:-dispatched}"
+          done < "$RUNNER_TEMP/aliases.txt"
