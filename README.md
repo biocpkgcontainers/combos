@@ -25,8 +25,8 @@ changes. The status of a combination is at
 
 | variant | image | base |
 |---|---|---|
-| bioconductor | `ghcr.io/biocpkgcontainers/biocpkg-combo-<id>` | `ghcr.io/bioconductor/bioconductor` |
-| bioc2u | `ghcr.io/biocpkgcontainers/biocpkg-combo-bioc2u-<id>` | `ghcr.io/bioconductor/bioc2u-user` |
+| bioconductor | `ghcr.io/biocpkgcontainers/combo-<id>` | `ghcr.io/bioconductor/bioconductor` |
+| bioc2u | `ghcr.io/biocpkgcontainers/combo-bioc2u-<id>` | `ghcr.io/bioconductor/bioc2u-user` |
 
 Tags: `release` and the release branch name, such as `RELEASE_3_23`, for
 Bioconductor release; `devel` for Bioconductor devel. bioc2u images exist for
@@ -34,9 +34,9 @@ Bioconductor release only. A merged custom name takes the place of `<id>` and
 has the same tags.
 
 ```sh
-docker pull ghcr.io/biocpkgcontainers/biocpkg-combo-434da92b86a4178f:release
-docker pull ghcr.io/biocpkgcontainers/biocpkg-combo-bioc2u-434da92b86a4178f:RELEASE_3_23
-docker pull ghcr.io/biocpkgcontainers/biocpkg-combo-my-rnaseq:devel
+docker pull ghcr.io/biocpkgcontainers/combo-434da92b86a4178f:release
+docker pull ghcr.io/biocpkgcontainers/combo-bioc2u-434da92b86a4178f:RELEASE_3_23
+docker pull ghcr.io/biocpkgcontainers/combo-my-rnaseq:devel
 ```
 
 ## Files
